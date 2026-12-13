@@ -65,12 +65,12 @@ const load = () => { try { return JSON.parse(localStorage.kb) || [] } catch { re
 const save = v => { try { localStorage.kb = JSON.stringify(v) } catch {} };
 
 function letterForm(user){
-  app.innerHTML = `<div class="head"><div class="avatar">✉️</div><div><b id="who"></b><br><small>আমাকে একটি বেনামী চিঠি পাঠান</small></div></div>
+  app.innerHTML = `<div class="head"><div class="avatar">✉️</div><div><b id="who"></b><br><small>আমাকে নামে-বেনামী চিঠি পাঠাতে পারেন</small></div></div>
     <div class="card">
     <div class="papers">${["খাম","পুরোনো","খাতা","ধূসর"].map((n,i)=>`<button type="button" class="p${i}" data-p="${i}" aria-label="${n} কাগজ" aria-pressed="${i===1}">চিঠি</button>`).join("")}</div>
     <div class="sheet"><textarea id="body" class="p1 torn" maxlength="600" placeholder="এখানে লিখুন..."></textarea></div>
     <div class="bar"><small id="left">৬০০ অক্ষর বাকি</small><button id="send">চিঠি পাঠান</button></div></div>
-    <p style="text-align:center"><small>🔒 চিঠির সাথে আপনার নাম যায় না।</small><br><a href="${location.pathname}">নিজের খামবাক্স খুলুন</a></p>`;
+    <p style="text-align:center"><small>🔒 চিঠির সাথে আপনার নাম যায় না।তাই যোগাযোগের জন্য ঠিকানা দিতে পারেন।</small><br><a href="${location.pathname}">নিজের খামবাক্স খুলুন(শুধু অ্যাডমিন)</a></p>`;
   $("#who").textContent = "@" + user.username;
   let paper = 1;
   document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
