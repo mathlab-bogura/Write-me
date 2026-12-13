@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>খামবাক্স</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef4f1;color:#17332d;font:16px/1.6 "Hind Siliguri",system-ui,"Noto Sans Bengali",sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+h1{margin:8px 0;color:#0f6b57}
+.card{background:#fff;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 10px #0001}
+input,textarea,button{font:inherit;width:100%;border-radius:10px;padding:11px;margin:6px 0;border:1px solid #bcd3cb}
+button{background:#0f6b57;color:#fff;border:0;cursor:pointer}
+button.alt{background:#e2eee9;color:#17332d}
+textarea{min-height:200px;resize:vertical}
+.papers{display:flex;gap:8px}
+.papers button{border:3px solid transparent;color:#17332d}
+.papers button[aria-pressed=true]{border-color:#e0a21a}
+.p0{background:#fffdf5}.p1{background:#fdeac2}.p2{background:#dcecff}
+.letter{border-radius:12px;padding:14px;margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+small{color:#5d7a72}
+#msg{color:#a3321f;min-height:1.6em}
+</style>
+</head>
+<body>
+<main>
+<h1>✉️ খামবাক্স</h1>
+<div id="app"></div>
+<div id="msg" role="status"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// ===== Supabase থেকে পাওয়া তথ্য এখানে বসান =====
+const SUPABASE_URL = "";
+const SUPABASE_KEY = "";   // anon / publishable key (service_role key কখনো না)
+// ==============================================
+
+const $ = s => document.querySelector(s);
+const app = $("#app"), say = t => $("#msg").textContent = t || "";
+const demo = !SUPABASE_URL || !SUPABASE_KEY;
+const db = demo ? null : supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const target = new URLSearchParams(location.search).get("u");
+const load = () => { try { return JSON.parse(localStorage.kb) || [] } catch { return [] } };
+const save = v => { try { localStorage.kb = JSON.stringify(v) } catch {} };
+
+function letterForm(user){
+  app.innerHTML = `<div class="card">
+    <b id="who"></b><br><small>আপনার পরিচয় প্রাপককে জানানো হবে না।</small>
+    <div class="papers">${["সাদা","হলুদ","নীল"].map((n,i)=>`<button type="button" class="p${i}" data-p="${i}" aria-pressed="${!i}">${n}</button>`).join("")}</div>
+    <textarea id="body" class="p0" maxlength="600" placeholder="এখানে লিখুন..."></textarea>
+    <small id="left">৬০০ অক্ষর বাকি</small>
+    <button id="send">চিঠি পাঠান</button></div>
+    <a href="${location.pathname}">নিজের খামবাক্স খুলুন</a>`;
+  $("#who").textContent = "@" + user.username + "-কে চিঠি লিখুন";
+  let paper = 0;
+  document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
+    paper = +b.dataset.p; $("#body").className = "p" + paper;
+    document.querySelectorAll("[data-p]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  });
+  $("#body").oninput = e => $("#left").textContent = (600 - e.target.value.length).toLocaleString("bn") + " অক্ষর বাকি";
+  $("#send").onclick = async () => {
+    const body = $("#body").value.trim();
+    if(!body) return say("আগে কিছু লিখুন।");
+    $("#send").disabled = true;
+    if(demo) save([{id:Date.now(), body, paper}, ...load()]);
+    else {
+      const {error} = await db.from("letters").insert({recipient:user.id, body, paper});
+      if(error){ $("#send").disabled = false; return say("পাঠানো যায়নি: " + error.message) }
+    }
+    $("#body").value = ""; $("#send").disabled = false; $("#left").textContent = "৬০০ অক্ষর বাকি"; say("✅ চিঠি পৌঁছে গেছে!");
+  };
+}
+
+async function inbox(me){
+  const link = location.origin + location.pathname + "?u=" + me.username;
+  let letters = load();
+  if(!demo){
+    const {data,error} = await db.from("letters").select("*").order("created_at",{ascending:false});
+    if(error) return say(error.message);
+    letters = data;
+  }
+  app.innerHTML = `<div class="card"><b>আপনার লিংক</b><input id="link" readonly>
+    <button id="copy">লিংক কপি করুন</button><button class="alt" id="share">শেয়ার করুন</button>
+    ${demo ? `<a id="try">চিঠি পাঠিয়ে পরীক্ষা করুন</a>` : `<button class="alt" id="toggle"></button><button class="alt" id="out">লগ আউট</button>`}
+    </div><h3>আপনার চিঠি</h3><div id="list"></div>`;
+  $("#link").value = link;
+  $("#copy").onclick = async () => { try { await navigator.clipboard.writeText(link); say("কপি হয়েছে।") } catch { $("#link").select() } };
+  $("#share").hidden = !navigator.share;
+  $("#share").onclick = () => navigator.share({title:"খামবাক্স", text:"আমাকে বেনামী চিঠি লিখুন", url:link}).catch(()=>{});
+  if(demo) $("#try").href = "?u=" + me.username;
+  else {
+    $("#out").onclick = async () => { await db.auth.signOut(); location.reload() };
+    $("#toggle").textContent = me.accepting ? "চিঠি নেওয়া বন্ধ করুন" : "চিঠি নেওয়া চালু করুন";
+    $("#toggle").onclick = async () => {
+      const {error} = await db.from("profiles").update({accepting:!me.accepting}).eq("id",me.id);
+      if(error) return say(error.message);
+      me.accepting = !me.accepting; inbox(me);
+    };
+  }
+  if(!letters.length) $("#list").textContent = "এখনো কোনো চিঠি আসেনি।";
+  letters.forEach(l => {
+    const d = document.createElement("div"); d.className = "letter p" + l.paper; d.textContent = l.body;
+    const x = document.createElement("button"); x.className = "alt"; x.textContent = "মুছে ফেলুন";
+    x.onclick = async () => {
+      if(!confirm("চিঠিটি মুছবেন?")) return;
+      if(demo) save(load().filter(y => y.id !== l.id));
+      else { const {error} = await db.from("letters").delete().eq("id",l.id); if(error) return say(error.message) }
+      inbox(me);
+    };
+    d.append(document.createElement("br"), x);
+    if(!demo){
+      const r = document.createElement("button"); r.className = "alt";
+      r.textContent = l.reported ? "রিপোর্ট করা হয়েছে" : "রিপোর্ট করুন"; r.disabled = l.reported;
+      r.onclick = async () => {
+        const {error} = await db.from("letters").update({reported:true}).eq("id",l.id);
+        if(error) return say(error.message);
+        l.reported = true; r.disabled = true; r.textContent = "রিপোর্ট করা হয়েছে";
+      };
+      d.append(r);
+    }
+    $("#list").append(d);
+  });
+}
+
+function authForm(){
+  app.innerHTML = `<div class="card"><b>নিজের খামবাক্স খুলুন</b>
+    <input id="name" placeholder="ইউজারনেম (শুধু সাইন আপের জন্য; a-z, 0-9, _)">
+    <input id="email" type="email" placeholder="ইমেইল">
+    <input id="pass" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)">
+    <button id="up">সাইন আপ</button><button class="alt" id="in">লগ ইন</button></div>`;
+  const creds = () => ({email:$("#email").value.trim(), password:$("#pass").value});
+  $("#up").onclick = async () => {
+    const username = $("#name").value.trim().toLowerCase();
+    if(!/^[a-z0-9_]{3,20}$/.test(username)) return say("ইউজারনেম ৩–২০ অক্ষরের হতে হবে (a-z, 0-9, _)।");
+    const {data:taken} = await db.from("profiles").select("id").eq("username",username).maybeSingle();
+    if(taken) return say("এই ইউজারনেম আগেই নেওয়া হয়েছে, অন্যটি দিন।");
+    const {data,error} = await db.auth.signUp({...creds(), options:{data:{username}}});
+    if(error) return say(error.message);
+    data.session ? location.reload() : say("ইমেইল খুলে নিশ্চিত করুন, তারপর লগ ইন করুন।");
+  };
+  $("#in").onclick = async () => {
+    const {error} = await db.auth.signInWithPassword(creds());
+    error ? say(error.message) : location.reload();
+  };
+}
+
+(async () => {
+  if(demo){
+    say("ডেমো মোড: চিঠি শুধু এই ফোন/ব্রাউজারেই থাকবে।");
+    const me = {username: target || "demo"};
+    return target ? letterForm(me) : inbox(me);
+  }
+  if(target){
+    const {data} = await db.from("profiles").select("id,username,accepting").eq("username",target.toLowerCase()).maybeSingle();
+    if(!data) return say("এই নামে কোনো খামবাক্স নেই।");
+    return data.accepting ? letterForm(data) : say("তিনি এখন চিঠি নিচ্ছেন না।");
+  }
+  const {data:{session}} = await db.auth.getSession();
+  if(!session) return authForm();
+  const {data,error} = await db.from("profiles").select("*").eq("id",session.user.id).single();
+  error ? say(error.message) : inbox(data);
+})();
+</script>
+</body>
+</html>
